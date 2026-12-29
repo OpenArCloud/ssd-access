@@ -53,8 +53,23 @@ Requests the ISO country codes served by one SSD instance (`GET /countries`)
     function isSupportedCountry(country, baseUrl?)
 Returns whether that SSD instance serves the country code
 
-    function getServicesAtLocation(countryCode, h3Index)
+    function getServicesAtLocation(countryCode, h3Index, types?)
 Requests services available around H3Index from the regional server for the provided countryCode
+
+Pass one service type or a list to filter the response on the client.
+Matching ignores case. Each record keeps only matching services, and records
+without a match are omitted. Leaving out `types` or passing `[]` returns the
+full response. The same filter applies to local sample data.
+
+```ts
+import { availableServiceTypes, getServicesAtLocation } from '@oarc/ssd-access';
+
+const { GeoPose, ContentDiscovery } = availableServiceTypes;
+const records = await getServicesAtLocation(countryCode, h3Index, [GeoPose, ContentDiscovery]);
+```
+
+`availableServiceTypes` also exposes `P2PMaster` and `MessageBroker`.
+It remains iterable for existing selectors.
 
     function getServiceWithId(countryCode, id)
 Requests service with provided id from the regional server for the provided countryCode

@@ -13,7 +13,7 @@
 
 import ssrService from './ssr.service.json';
 import { z } from 'zod';
-export * from './authstore';
+export * from './authstore.js';
 
 export const bBox2dSchema = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 
@@ -112,7 +112,22 @@ export const ssr_service: Service = {
 /** Country lists already fetched, keyed by SSD base URL. */
 const supportedCountriesByServer = new Map<string, string[]>();
 
-export const availableServiceTypes = ['GeoPose', 'Content-Discovery', 'P2P-Master', 'Message-Broker'];
+const serviceTypes = {
+    GeoPose: 'GeoPose',
+    ContentDiscovery: 'Content-Discovery',
+    P2PMaster: 'P2P-Master',
+    MessageBroker: 'Message-Broker',
+} as const;
+
+// Keep the labels iterable for existing selectors. Named constants must not
+// duplicate those options when callers enumerate the array.
+const labels: string[] = [];
+for (const name of Object.keys(serviceTypes) as (keyof typeof serviceTypes)[]) {
+    const label = serviceTypes[name];
+    labels.push(label);
+    Object.defineProperty(labels, name, { value: label });
+}
+export const availableServiceTypes = labels as string[] & typeof serviceTypes;
 
 const SSD_URL_DEFAULT = 'https://dev1.ssd.oscp.cloudpose.io:7000';
 const SSRS_PATH_DEFAULT = 'ssrs';
@@ -179,17 +194,32 @@ export async function isSupportedCountry(country: string, baseUrl?: string): Pro
     return countries.includes(country.trim().toUpperCase());
 }
 
+function filterServices(records: SSR[], types?: string | readonly string[]): SSR[] {
+    if (!types?.length) {
+        return records;
+    }
+    const requested = new Set((typeof types === 'string' ? [types] : types).map((type) => type.toLowerCase()));
+    return records
+        .map((record) => ({
+            ...record,
+            services: record.services.filter((service) => requested.has(service.type.toLowerCase())),
+        }))
+        .filter((record) => record.services.length > 0);
+}
+
 /**
  * Requests the available services in the provided region and location
  *
  * The location to provide should be approximate, to prevent exposing exact client locations.
+ * Pass a service type or a list of types to keep matching services, ignoring case.
+ * With no filter or an empty list, all records are returned.
  *
  * When the global variable `local` is set to true, no server access is done, but a local result is returned instead.
  *
  */
-export async function getServicesAtLocation(countryCode: string, h3Index: string): Promise<SSR[]> {
+export async function getServicesAtLocation(countryCode: string, h3Index: string, types?: string | readonly string[]): Promise<SSR[]> {
     if (local) {
-        return localServices;
+        return filterServices(localServices, types);
     }
 
     if (countryCode === undefined || countryCode === '' || h3Index === undefined || h3Index === '') {
@@ -197,7 +227,7 @@ export async function getServicesAtLocation(countryCode: string, h3Index: string
     }
 
     const response = await request(`${ssdUrl}/${countryCode}/${ssrsPath}?h3Index=${h3Index}`);
-    return await response.json();
+    return filterServices(await response.json(), types);
 }
 
 /**
